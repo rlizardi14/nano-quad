@@ -142,7 +142,7 @@ current draw.
 
 ## Skills this project covers
 
-- **Embedded systems:** ESP32-C3 firmware (PlatformIO), PWM, I²C, wireless protocol
+- **Embedded systems:** ESP32-C3 firmware (Arduino core for ESP32), PWM, I²C, wireless protocol
 - **Electronics:** MOSFET motor-driver design, power regulation, decoupling, scope-based debugging
 - **Controls:** sensor fusion for attitude estimation, system identification, PID / model-based control
 - **Mechanical design:** SolidWorks CAD, design for 3D printing, mass and inertia budgeting
@@ -152,7 +152,7 @@ current draw.
 
 | Folder | Contents |
 |---|---|
-| [`firmware/`](firmware/) | Flight-controller and ground-station code (PlatformIO, ESP32-C3) |
+| [`firmware/`](firmware/) | Flight-controller and ground-station sketches (Arduino IDE 2, ESP32-C3) |
 | [`electronics/`](electronics/) | Schematics, wiring diagrams, later KiCad PCB |
 | [`cad/`](cad/) | SolidWorks source + STEP/STL exports (Git LFS) |
 | [`analysis/`](analysis/) | Python scripts/notebooks: sensor analysis, motor-map fitting, control design |
