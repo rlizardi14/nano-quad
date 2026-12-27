@@ -22,10 +22,10 @@ I model every subsystem before I build it, and I check every model against an ex
 | Model | Validated by |
 |---|---|
 | Motor thrust and current vs. PWM duty | Load-cell thrust stand (HX711, 1 kg cell) |
-| Motor time constant τ (expected ~30–80 ms) | Rotor-speed step response (IR LED + photodiode across the prop) |
-| Arm natural frequency (target well above control bandwidth) | Cantilever calc, SolidWorks simulation, IMU tap test |
-| Airframe moments of inertia | Bifilar pendulum test |
-| Attitude dynamics and controller gains | 1-DOF test rig before free flight |
+| Motor time constant τ (expected ~30–80 ms) | Open-loop pulse response on the 1-DOF rig (gyro) |
+| Arm natural frequency (target well above control bandwidth) | Cantilever calc, IMU tap test |
+| Airframe moments of inertia | SolidWorks mass properties (prediction) vs. 1-DOF rig identification |
+| Attitude dynamics and controller gains | Closed-loop steps on the 1-DOF rig vs. simulation, before free flight |
 | Mass budget | Component weigh-in on a 0.01 g scale |
 
 Each log entry follows the same format: **Goal → Prediction → Method → Result → Changes**.
@@ -76,6 +76,7 @@ Full acceptance criteria: [`docs/requirements.md`](docs/requirements.md).
 | **PETG** frame, not PLA | Warm motors in press-fit mounts make PLA creep |
 | Tune on a **1-DOF rig** before free flight | Lowest-risk way to compare measured step responses against the model |
 | Bench supply (0–30 V, 10 A) for all testing through bench integration; **batteries deferred** | Runs all four motors without a pack |
+| **Lean 7-milestone plan** | Every test must answer a question nothing else answers; inertia from CAD, τ from the rig ([decision 004](docs/decisions/004-lean-plan.md)) |
 | **Wait for thrust-stand data** before changing hardware to fix T/W | The 27 gf thrust figure is one unverified review; trimming parts alone saves ~10 g of the ~16 g needed |
 
 Full write-ups go in [`docs/decisions/`](docs/decisions/).
@@ -124,20 +125,19 @@ mass. Winding resistance measured with a four-wire (Kelvin) setup: 0.30 Ω, givi
 | # | Milestone | Status |
 |---|-----------|--------|
 | 0 | Requirements & power budget | Done |
-| 1 | Sensing (IMU + attitude estimation) | Next |
-| 2 | Link & telemetry | Hardware received |
-| 3 | Motor drive & thrust characterization | Hardware received |
-| 4 | Frame v1 (SolidWorks → print) | Not started |
-| 5 | Dynamics model & control design | Not started |
-| 6 | Bench integration | Not started |
-| 7 | 1-DOF rig tuning | Not started |
-| 8 | Guarded flight | Not started |
+| 1 | Sensing: IMU driver, calibration, complementary filter | Next |
+| 2 | Link & telemetry: ESP-NOW, failsafe, CSV logging | Hardware received |
+| 3 | Motor drive & thrust stand: T/W go/no-go | Hardware received |
+| 4 | Frame: SolidWorks → print → tap test | Not started |
+| 5 | Bench integration (no props) | Not started |
+| 6 | 1-DOF rig: identify, design, tune, compare to model | Not started |
+| 7 | Guarded flight | Not started |
 
 ## Budget
 
 The full bill of materials, mass budget and cost tracking are in [`docs/Nano_Drone_BOM.xlsx`](docs/Nano_Drone_BOM.xlsx).
-First-round parts cost $32.32; with the deferred battery and power parts the projected total is ~$78 against
-a $100 budget. Battery and power parts (Order B) are deferred until the motor characterization confirms the
+First-round parts cost $32.32; with the remaining test-rig, battery and power parts the projected total is ~$81
+against a $100 budget. Battery and power parts (Order B) are deferred until the motor characterization confirms the
 current draw.
 
 ## Skills this project covers
@@ -146,7 +146,7 @@ current draw.
 - **Electronics:** MOSFET motor-driver design, power regulation, decoupling, scope-based debugging
 - **Controls:** sensor fusion for attitude estimation, system identification, PID / model-based control
 - **Mechanical design:** SolidWorks CAD, design for 3D printing, mass and inertia budgeting
-- **Test and validation:** thrust stand, bifilar pendulum, 1-DOF rig, data logging and analysis in Python
+- **Test and validation:** thrust stand, system identification on a 1-DOF rig, data logging and analysis in Python
 
 ## Repository layout
 
