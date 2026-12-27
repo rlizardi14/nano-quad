@@ -8,10 +8,11 @@ I'm not using an off-the-shelf flight controller or firmware like Betaflight. I'
 (sensing, motor drive, power, structure, control) myself and testing it before integration. That makes this
 a full mechatronics project, not a kit build.
 
-> **Status:** Milestone 0 (requirements and power budget) is mostly done: mass budget, thrust-to-weight check,
-> hover power, hover current and flight time are calculated ([results below](#milestone-0-results)). The core
-> first-round hardware is in hand: ESP32-C3 boards, MPU-6050 IMUs, 8520 motors, 65 mm props, MOSFET motor-driver
-> parts and the load cell for the thrust stand. Battery and power parts come after the motors are characterized.
+> **Status:** Milestone 0 (requirements and power budget) is complete: mass budget, thrust-to-weight, hover power,
+> flight time, peak and stall current ([results below](#milestone-0-results)) and written
+> [requirements](docs/requirements.md) with acceptance criteria. Milestone 1 (sensing) is next. The first-round
+> hardware is in hand: ESP32-C3 boards, MPU-6050 IMUs, 8520 motors, 65 mm props, MOSFET motor-driver parts and
+> the load cell for the thrust stand. Battery and power parts come after the motors are characterized.
 > Progress is tracked in the [milestone table](#status) and the [engineering log](docs/log/).
 
 ## Approach: predict, then measure
@@ -25,7 +26,7 @@ I model every subsystem before I build it, and I check every model against an ex
 | Arm natural frequency (target well above control bandwidth) | Cantilever calc, SolidWorks simulation, IMU tap test |
 | Airframe moments of inertia | Bifilar pendulum test |
 | Attitude dynamics and controller gains | 1-DOF test rig before free flight |
-| Mass and thrust budget | Component weigh-in against the load cell |
+| Mass budget | Component weigh-in on a 0.01 g scale |
 
 Each log entry follows the same format: **Goal → Prediction → Method → Result → Changes**.
 
@@ -58,20 +59,23 @@ flowchart LR
 | All-up weight (est.) | 72 g nominal (58–98 g range), incl. 15 % margin | See [Milestone 0 results](#milestone-0-results) |
 | Thrust-to-weight | Target ≥ 2.0 | Leaves ~50 % throttle headroom for attitude corrections as the battery sags |
 
+Full acceptance criteria: [`docs/requirements.md`](docs/requirements.md).
+
 ## Key design decisions
 
 | Decision | Why |
 |---|---|
 | 3.3 V **buck-boost** regulator, not an LDO | A 1S pack sags toward 3.3 V under motor load; an LDO drops out and browns out the ESP32 mid-flight |
-| **Low-side AO3400A** switches with Schottky flyback diodes and gate pull-downs | Standard brushed-motor topology; ~0.25 W per FET at ~2.5 A with 3.3 V gate drive, to be verified on the bench |
+| **Low-side AO3400A** switches with Schottky flyback diodes and gate pull-downs | Standard brushed-motor topology; ~0.2 W per FET at full throttle with 3.3 V gate drive, to be verified on the bench |
 | Motor gates kept **off ESP32-C3 strapping pins** (GPIO 2, 8, 9) and USB pins | A pull-down on GPIO9 forces download mode, and a floating gate at boot can spin a motor |
 | PWM at **≥ 20 kHz** | Avoids audible whine and torque ripple |
+| **Soft start:** rate-limit motor commands in firmware | Measured winding resistance (0.30 Ω) means ~14.5 A stall per motor; four hard starts at once would pull the regulator input to its 2.7 V limit |
 | **Cascaded control:** outer angle loop, inner rate PID on gyro | Standard multirotor structure; each loop can be tuned separately |
 | **Anti-aliasing:** MPU-6050 DLPF ~42–98 Hz, IMU soft-mounted | Props spin at ~300–500 Hz; unfiltered vibration would fold into the control band |
 | **ESP-NOW** with a laptop ground station first, handheld remote later | Cheap and fully owned link; logging comes before tuning, because you can't tune what you can't measure |
 | **PETG** frame, not PLA | Warm motors in press-fit mounts make PLA creep |
 | Tune on a **1-DOF rig** before free flight | Lowest-risk way to compare measured step responses against the model |
-| Bench supply (0–30 V, 10 A) for all testing through bench integration; **batteries deferred** | Runs all four motors without a pack; the HX711 load cell doubles as a precision scale |
+| Bench supply (0–30 V, 10 A) for all testing through bench integration; **batteries deferred** | Runs all four motors without a pack |
 | **Wait for thrust-stand data** before changing hardware to fix T/W | The 27 gf thrust figure is one unverified review; trimming parts alone saves ~10 g of the ~16 g needed |
 
 Full write-ups go in [`docs/decisions/`](docs/decisions/).
@@ -93,25 +97,34 @@ estimate). A 15 % growth margin is added on top. Battery, motors and frame make 
 gives an induced velocity of 4.72 m/s and an ideal power of 0.84 W per rotor. Assuming figure of merit 0.4 and
 motor efficiency 0.5, the total electrical power is 16.7 W, or 4.5 A at 3.7 V.
 
+**Peak and stall current.** Full throttle scales as I_max = I_hover·(T_max/T_hover)^1.5 = 8.25 A total
+(2.06 A per motor). Substituting I_hover ∝ T_hover^1.5 shows I_max depends only on T_max, FM·η and voltage, not on
+mass. Winding resistance measured with a four-wire (Kelvin) setup: 0.30 Ω, giving ~14.5 A stall per motor at 4.35 V.
+
+| Part | Rating | Margin at 8.25 A total / 2.06 A per motor |
+|---|---|---|
+| BT2.0 connector | 9 A continuous, 15 A burst | **1.09** (smallest), 1.82 burst |
+| Battery (30C, 450 mAh) | 13.5 A | 1.64 |
+| AO3400A | 4.7 A at 70 °C, 30 A pulsed | 2.3; ~0.2 W, ~25–40 °C rise |
+| SS34 | 3 A average, 75 A surge | ≥ 1.46 |
+
 **What the numbers say.**
 - **Thrust-to-weight is the main risk.** At the one available thrust figure (27 gf per motor), T/W is below 2 in
   every case. Reaching T/W = 2 needs either ≥ 36 gf per motor or a subtotal of ≤ 47 g, about 16 g lighter.
   Removing header pins, a lighter frame and a custom PCB together save only ~10 g.
-- **The battery and connector have margin at hover.** Hover current is below both the 30C pack limit (13.5 A) and
-  the BT2.0 connector rating (9 A).
+- **The connector sets the current ceiling.** Full-throttle bursts are fine; sustained full throttle is tight.
+  Motors that reach 36 gf would draw ~12.7 A, over the connector's continuous rating but inside its burst rating.
 - **Flight time depends as much on FM·η as on mass.** The thrust stand measures that product directly as
   grams of thrust per electrical watt.
 - **Decision:** keep the hardware as is until Milestone 3 measures real thrust and efficiency. Order B (battery and
   power parts) waits for that data.
 
-**Next:** full-throttle and stall-current check against the MOSFET, diode, connector and wiring ratings.
-
 ## Status
 
 | # | Milestone | Status |
 |---|-----------|--------|
-| 0 | Requirements & power budget | Mass, T/W, hover power, flight time done; peak-current check next |
-| 1 | Sensing (IMU + attitude estimation) | Hardware received |
+| 0 | Requirements & power budget | Done |
+| 1 | Sensing (IMU + attitude estimation) | Next |
 | 2 | Link & telemetry | Hardware received |
 | 3 | Motor drive & thrust characterization | Hardware received |
 | 4 | Frame v1 (SolidWorks → print) | Not started |
@@ -123,8 +136,9 @@ motor efficiency 0.5, the total electrical power is 16.7 W, or 4.5 A at 3.7 V.
 ## Budget
 
 The full bill of materials, mass budget and cost tracking are in [`docs/Nano_Drone_BOM.xlsx`](docs/Nano_Drone_BOM.xlsx).
-Estimated total is ~$101 against a $100 budget. Battery and power parts (Order B) are deferred until the motor
-characterization confirms the current draw.
+First-round parts cost $32.32; with the deferred battery and power parts the projected total is ~$78 against
+a $100 budget. Battery and power parts (Order B) are deferred until the motor characterization confirms the
+current draw.
 
 ## Skills this project covers
 
